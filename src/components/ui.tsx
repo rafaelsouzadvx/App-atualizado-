@@ -304,17 +304,17 @@ export function Sheet({
   if (!open) return null
   const w = { sm: 'sm:max-w-md', md: 'sm:max-w-xl', lg: 'sm:max-w-3xl' }[size]
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby={id}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 pointer-coarse:max-sm:items-end pointer-coarse:max-sm:p-0" role="dialog" aria-modal="true" aria-labelledby={id}>
       <div className="absolute inset-0 animate-fade-in bg-black/70 backdrop-blur-[2px]" onClick={onClose} />
       <div
         ref={panel}
         data-sheet
         className={cn(
-          'relative flex max-h-[88dvh] w-full animate-slide-up flex-col rounded-t-3xl border border-line-2 bg-surface sm:max-h-[88dvh] sm:animate-pop sm:rounded-3xl',
+          'relative flex max-h-[80dvh] w-full animate-pop flex-col rounded-3xl border border-line-2 bg-surface pointer-coarse:max-sm:max-h-[88dvh] pointer-coarse:max-sm:animate-slide-up pointer-coarse:max-sm:rounded-b-none',
           w,
         )}
       >
-        <div className="mx-auto mt-2.5 h-1.5 w-11 rounded-full bg-white/15 sm:hidden" />
+        <div className="mx-auto mt-2.5 hidden h-1.5 w-11 rounded-full bg-white/15 pointer-coarse:max-sm:block" />
         <header className="flex items-start justify-between gap-3 px-5 pb-3 pt-3 sm:pt-5">
           <div className="min-w-0">
             <h2 id={id} className="text-lg font-semibold tracking-tight">
@@ -327,7 +327,7 @@ export function Sheet({
           </button>
         </header>
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
-        {footer && <footer className="pb-safe flex gap-2 border-t border-line bg-surface/95 px-5 py-3.5 sm:rounded-b-3xl [&>*]:flex-1 sm:[&>*]:flex-none sm:justify-end">{footer}</footer>}
+        {footer && <footer className="pb-safe flex gap-2 border-t border-line bg-surface/95 px-5 py-3.5 rounded-b-3xl pointer-coarse:max-sm:rounded-none [&>*]:flex-1 sm:[&>*]:flex-none sm:justify-end">{footer}</footer>}
       </div>
     </div>,
     document.body,
