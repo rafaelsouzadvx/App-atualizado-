@@ -158,7 +158,7 @@ function DesktopTopbar() {
   const dateStr = now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const [wd, rest] = [dateStr.split(',')[0], dateStr.split(',').slice(1).join(',').trim()]
   return (
-    <header className="card relative mb-5 hidden items-center gap-4 overflow-hidden px-6 py-4 lg:flex">
+    <header className="card relative z-20 mb-5 hidden items-center gap-4 px-6 py-4 lg:flex">
       <HeaderGlow />
       <div className="relative min-w-0 flex-1">
         <p className="text-2xl font-bold tracking-tight">Olá, {owner}!</p>
@@ -197,7 +197,7 @@ function DesktopTopbar() {
 
 function HeaderGlow() {
   return (
-    <div className="pointer-events-none absolute inset-0" aria-hidden>
+    <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden>
       <div className="absolute -right-10 -top-24 h-56 w-[420px] rounded-full bg-gold-500/10 blur-3xl" />
       <svg className="absolute right-[34%] top-0 h-full w-72 opacity-40" viewBox="0 0 300 100" preserveAspectRatio="none">
         <path d="M0 90 L120 10 L300 0" stroke="#f5b81c" strokeWidth=".6" fill="none" />
