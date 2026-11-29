@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { Camera, Check, Fuel, Send, Trash2, X } from 'lucide-react'
-import type { Damage, Inspection } from '../lib/types'
+import { Camera, Check, Fuel, Plus, Send, Trash2, X } from 'lucide-react'
+import type { Damage, Inspection, Vehicle } from '../lib/types'
 import { CHECKLIST_ITEMS } from '../lib/seed'
-import { cn, compressImage, fmtPlate, todayISO, uid } from '../lib/utils'
+import { cn, compressImage, fmtPlate, maskPlate, todayISO, uid } from '../lib/utils'
 import { buildMessage, sendInspection } from '../lib/wa'
 import { useDB } from '../store/data'
-import { confirmDialog, toast, useUI } from '../store/ui'
+import { confirmDialog, openForm, toast, useUI } from '../store/ui'
 import { Button, Field, Input, Select, Sheet, Textarea } from './ui'
 
 const KINDS: Damage['kind'][] = ['Risco', 'Amassado', 'Trinca', 'Pintura', 'Outro']
@@ -103,6 +103,18 @@ export function InspectionForm({ id, preset }: { id?: string; preset?: Record<st
   const sorted = useMemo(() => [...clients].sort((a, b) => a.name.localeCompare(b.name)), [clients])
   const own = vehicles.filter((v) => v.clientId === f.clientId)
 
+  // placa: digitar (ou fotografar e digitar) já localiza o veículo; se não existir, abre o cadastro com a placa preenchida
+  const [plate, setPlate] = useState(() => vehicles.find((v) => v.id === f.vehicleId)?.plate ?? '')
+  const plateRef = useRef<HTMLInputElement>(null)
+  const found = plate.length === 7 ? vehicles.find((v) => v.plate === plate) : undefined
+  const pickVehicle = (v: Vehicle) => setF((s) => ({ ...s, clientId: v.clientId, vehicleId: v.id }))
+  const onPlate = (raw: string) => {
+    const p = maskPlate(raw)
+    setPlate(p)
+    const v = p.length === 7 ? vehicles.find((x) => x.plate === p) : undefined
+    if (v) pickVehicle(v)
+  }
+
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return
     setBusy(true)
@@ -184,6 +196,64 @@ export function InspectionForm({ id, preset }: { id?: string; preset?: Record<st
       }
     >
       <div className="space-y-5">
+        <div className="rounded-2xl border border-gold-500/30 bg-gold-500/5 p-3.5">
+          <p className="mb-2 text-[12.5px] font-medium text-muted">Placa do veículo</p>
+          <div className="flex gap-2">
+            <Input
+              value={plate}
+              onChange={(e) => onPlate(e.target.value)}
+              placeholder="ABC1D23"
+              autoCapitalize="characters"
+              autoComplete="off"
+              className="font-mono uppercase tracking-widest"
+            />
+            <Button icon={Camera} onClick={() => plateRef.current?.click()} disabled={busy || f.photos.length >= 6}>
+              Foto
+            </Button>
+          </div>
+          {plate.length === 7 &&
+            (found ? (
+              <p className="mt-2 text-sm text-green-300">
+                ✓ {found.brand} {found.model} · {clients.find((c) => c.id === found.clientId)?.name}
+              </p>
+            ) : (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-sm text-gold-200">Placa não cadastrada</p>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={Plus}
+                  onClick={() =>
+                    openForm({
+                      kind: 'vehicle',
+                      preset: {
+                        plate,
+                        onSaved: (vid: string) => {
+                          const v = useDB.getState().vehicles.find((x) => x.id === vid)
+                          if (v) pickVehicle(v)
+                        },
+                      },
+                    })
+                  }
+                >
+                  Cadastrar veículo
+                </Button>
+              </div>
+            ))}
+          <input
+            ref={plateRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => {
+              if (!e.target.files?.length) return
+              void addPhotos(e.target.files)
+              toast('Foto da placa salva nas fotos. Digite a placa acima.', 'info')
+            }}
+          />
+        </div>
+
         <div className="grid gap-3.5 sm:grid-cols-2">
           <Field label="Cliente *">
             <Select

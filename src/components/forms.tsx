@@ -150,7 +150,7 @@ function VehicleForm({ id, preset }: { id?: string; preset?: Record<string, unkn
   const close = useUI((s) => s.closeForm)
   const existing = vehicles.find((v) => v.id === id)
   const [f, setF] = useState<Vehicle>(
-    existing ?? { id: uid(), clientId: (preset?.clientId as string) ?? '', brand: '', model: '', year: '', plate: '', color: 'Preto', type: 'carro' },
+    existing ?? { id: uid(), clientId: (preset?.clientId as string) ?? '', brand: '', model: '', year: '', plate: (preset?.plate as string) ?? '', color: 'Preto', type: 'carro' },
   )
   const [err, setErr] = useState<Record<string, string>>({})
   const set = <K extends keyof Vehicle>(k: K, v: Vehicle[K]) => setF((s) => ({ ...s, [k]: v }))
