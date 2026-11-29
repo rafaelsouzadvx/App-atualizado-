@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowLeft, Lock } from 'lucide-react'
 import { Avatar, Button, Input } from './ui'
 import { Logo } from './Logo'
@@ -8,7 +8,8 @@ const MAX_TRIES = 5
 const LOCK_SECONDS = 30
 
 export function Login() {
-  const staff = useAuth((s) => s.staff.filter((x) => x.active))
+  const allStaff = useAuth((s) => s.staff)
+  const staff = useMemo(() => allStaff.filter((x) => x.active), [allStaff])
   const login = useAuth((s) => s.login)
   const [picked, setPicked] = useState<string | null>(null)
   const [pin, setPin] = useState('')
