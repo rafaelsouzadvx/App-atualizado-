@@ -4,6 +4,8 @@ import { FormHost } from './components/forms'
 import { DetailHost } from './components/Details'
 import { useRoute, type Route } from './lib/router'
 import Dashboard from './pages/Dashboard'
+import { Login } from './components/Login'
+import { canAccess, useCurrentUser } from './store/auth'
 
 // páginas secundárias carregam sob demanda → primeira abertura mais rápida no celular
 const pages: Record<Exclude<Route, 'dashboard'>, React.LazyExoticComponent<() => React.JSX.Element>> = {
@@ -17,6 +19,7 @@ const pages: Record<Exclude<Route, 'dashboard'>, React.LazyExoticComponent<() =>
   vistoria: lazy(() => import('./pages/Vistoria')),
   relatorios: lazy(() => import('./pages/Relatorios')),
   estoque: lazy(() => import('./pages/Estoque')),
+  funcionarios: lazy(() => import('./pages/Funcionarios')),
   config: lazy(() => import('./pages/Config')),
 }
 
@@ -32,6 +35,7 @@ const TITLES: Record<Route, string> = {
   vistoria: 'Vistoria',
   relatorios: 'Relatórios',
   estoque: 'Estoque',
+  funcionarios: 'Funcionários',
   config: 'Configurações',
 }
 
@@ -50,7 +54,9 @@ export default function App() {
   useEffect(() => {
     document.title = `${TITLES[route]} · JAT Wash`
   }, [route])
-  const Page = route === 'dashboard' ? Dashboard : pages[route]
+  const user = useCurrentUser()
+  if (!user) return <Login />
+  const Page = route === 'dashboard' || !canAccess(user.role, route) ? Dashboard : pages[route]
   return (
     <Shell>
       <Suspense fallback={<Loading />}>

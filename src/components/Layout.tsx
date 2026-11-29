@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   MessageCircle,
   Plus,
+  LogOut,
   RotateCcw,
   Search,
   Settings,
@@ -26,7 +27,8 @@ import type { PayMethod } from '../lib/types'
 import { cn, fmtPlate, money, normalize, orderTitle, todayISO, uid } from '../lib/utils'
 import { useDB } from '../store/data'
 import { confirmDialog, openForm, toast, useUI } from '../store/ui'
-import { NAV } from './nav'
+import { NAV, useNav } from './nav'
+import { ROLE_LABEL, useAuth, useCurrentUser } from '../store/auth'
 import { Logo } from './Logo'
 import { Avatar, Badge, Button, Sheet, VehicleThumb } from './ui'
 import { STATUS } from '../lib/utils'
@@ -43,6 +45,7 @@ export function useNow(ms = 15000) {
 /* ---------------- Sidebar (desktop) ---------------- */
 function Sidebar() {
   const route = useRoute()
+  const nav = useNav()
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-gold-500/10 bg-black/60 lg:flex">
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -53,7 +56,7 @@ function Sidebar() {
         <Logo />
       </button>
       <nav className="relative flex-1 space-y-0.5 overflow-y-auto px-3">
-        {NAV.map((n) => {
+        {nav.map((n) => {
           const active = route === n.route
           return (
             <button
@@ -91,7 +94,9 @@ function Sidebar() {
 /* ---------------- Topbar ---------------- */
 function UserMenu() {
   const [open, setOpen] = useState(false)
-  const owner = useDB((s) => s.settings.ownerName)
+  const user = useCurrentUser()
+  const owner = user?.name ?? ''
+  const logout = useAuth((s) => s.logout)
   const resetDemo = useDB((s) => s.resetDemo)
   return (
     <div className="relative">
@@ -99,7 +104,7 @@ function UserMenu() {
         <Avatar name={owner} size={42} />
         <div className="hidden text-left leading-tight xl:block">
           <div className="font-semibold">{owner}</div>
-          <div className="text-xs text-muted">Administrador</div>
+          <div className="text-xs text-muted">{user ? ROLE_LABEL[user.role] : ""}</div>
         </div>
         <ChevronDown size={16} className={cn('hidden text-muted transition xl:block', open && 'rotate-180')} />
       </button>
@@ -107,9 +112,12 @@ function UserMenu() {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-60 animate-pop rounded-2xl border border-line-2 bg-surface-2 p-1.5 shadow-2xl">
-            <MenuItem icon={Settings} onClick={() => (setOpen(false), navigate('config'))}>
-              Configurações
-            </MenuItem>
+            {user?.role === 'admin' && (
+              <MenuItem icon={Settings} onClick={() => (setOpen(false), navigate('config'))}>
+                Configurações
+              </MenuItem>
+            )}
+            {user?.role === 'admin' && (
             <MenuItem
               icon={RotateCcw}
               onClick={async () => {
@@ -121,6 +129,10 @@ function UserMenu() {
               }}
             >
               Restaurar dados demo
+            </MenuItem>
+            )}
+            <MenuItem icon={LogOut} onClick={() => (setOpen(false), logout())}>
+              Sair
             </MenuItem>
           </div>
         </>
@@ -426,6 +438,9 @@ function QuickSheet() {
 }
 
 function MoreSheet() {
+  const nav = useNav()
+  const logout = useAuth((x) => x.logout)
+  const user = useCurrentUser()
   const moreOpen = useUI((s) => s.moreOpen)
   const setMoreOpen = useUI((s) => s.setMoreOpen)
   const route = useRoute()
@@ -433,7 +448,7 @@ function MoreSheet() {
   return (
     <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="Menu" subtitle={s.businessName}>
       <div className="grid grid-cols-3 gap-2.5">
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <button
             key={n.route}
             onClick={() => {
@@ -450,6 +465,15 @@ function MoreSheet() {
           </button>
         ))}
       </div>
+      <button
+        onClick={() => {
+          setMoreOpen(false)
+          logout()
+        }}
+        className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-line py-3 text-sm text-muted active:scale-95"
+      >
+        <LogOut size={17} /> Sair{user ? ` (${user.name})` : ''}
+      </button>
       <p className="mt-5 text-center font-display text-sm italic text-muted">Mais que uma lavagem, é cuidado com seu veículo!</p>
     </Sheet>
   )
