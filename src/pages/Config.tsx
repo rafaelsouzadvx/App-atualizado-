@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { Building2, Download, Eraser, RotateCcw, Save, Smartphone, Target, Upload } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Building2, Cloud, Download, Eraser, RotateCcw, Save, Smartphone, Target, Upload } from 'lucide-react'
 import { Button, Card, Field, Input, PageHeader } from '../components/ui'
 import { Logo } from '../components/Logo'
 import type { DB, Settings } from '../lib/types'
 import { downloadFile, maskPhone, money, todayISO } from '../lib/utils'
 import { useDB } from '../store/data'
+import { enableSync, getSyncKey, getSyncState, onSyncChange } from '../lib/sync'
 import { confirmDialog, toast } from '../store/ui'
 
 interface BIPEvent extends Event {
@@ -169,6 +170,7 @@ export default function Config() {
             </div>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => restore(e.target.files?.[0])} />
           </Card>
+          <SyncCard />
           <Card title="Demonstração">
             <div className="space-y-2">
               <Button
@@ -201,5 +203,51 @@ export default function Config() {
         </div>
       </div>
     </div>
+  )
+}
+
+const syncText = { off: 'Desligada — dados só neste aparelho', syncing: 'Sincronizando…', ok: 'Sincronizado com o banco', error: 'Erro' } as const
+
+function SyncCard() {
+  const [key, setKey] = useState('')
+  const [on, setOn] = useState(!!getSyncKey())
+  const snap = useSyncExternalStore(onSyncChange, () => getSyncState().state + '|' + getSyncState().message)
+  const [st, msg] = snap.split('|')
+  const label = on ? (st === 'off' ? syncText.ok : st === 'error' ? msg || 'Erro' : syncText[st as keyof typeof syncText]) : syncText.off
+  return (
+    <Card title="Banco de dados online">
+      <p className="mb-3 text-sm text-muted">Guarda os dados na nuvem para não se perderem e para usar em mais de um aparelho.</p>
+      <p className={on ? 'mb-3 flex items-center gap-2 text-sm text-gold-200' : 'mb-3 flex items-center gap-2 text-sm text-muted'}>
+        <Cloud size={16} /> {label}
+      </p>
+      {on ? (
+        <Button
+          className="w-full"
+          onClick={async () => {
+            await enableSync('')
+            setOn(false)
+            toast('Sincronização desligada neste aparelho')
+          }}
+        >
+          Desligar neste aparelho
+        </Button>
+      ) : (
+        <div className="space-y-2">
+          <Input value={key} onChange={(e) => setKey(e.target.value)} placeholder="Cole a chave de sincronização" autoCapitalize="off" autoCorrect="off" />
+          <Button
+            variant="primary"
+            className="w-full"
+            onClick={async () => {
+              if (!key.trim()) return toast('Cole a chave primeiro', 'error')
+              await enableSync(key)
+              setOn(!!getSyncKey())
+              setKey('')
+            }}
+          >
+            Ligar sincronização
+          </Button>
+        </div>
+      )}
+    </Card>
   )
 }
