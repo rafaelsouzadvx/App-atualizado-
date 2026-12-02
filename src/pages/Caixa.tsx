@@ -21,6 +21,26 @@ const LAVAGENS = [
   { name: 'Lavagem N9', price: 90 },
   { name: 'Lavagem N10', price: 100 },
 ]
+function WashGrid({ onPick }: { onPick: (name: string, price: number) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {LAVAGENS.map((l) => (
+        <button
+          key={l.name}
+          onClick={() => onPick(l.name, l.price)}
+          className="flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
+        >
+          <Car size={26} className="shrink-0 text-fg" />
+          <span className="min-w-0">
+            <span className="block truncate text-[12.5px] font-medium">{l.name}</span>
+            <span className="block font-display text-[17px] font-bold tabular-nums text-gold-400">{money(l.price)}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 const num = (v: string) => Number(v.replace(',', '.')) || 0
 
 export default function Caixa() {
@@ -30,12 +50,21 @@ export default function Caixa() {
   const [tab, setTab] = useState<'abertos' | 'fechados'>('abertos')
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState<string>()
+  const [targetId, setTargetId] = useState<string>()
   const current = registers.find((r) => r.id === openId)
 
   const list = registers
     .filter((r) => (tab === 'abertos' ? r.status === 'aberto' : r.status === 'fechado'))
     .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
   const openCount = registers.filter((r) => r.status === 'aberto').length
+  const openRegs = registers.filter((r) => r.status === 'aberto').sort((a, b) => b.openedAt.localeCompare(a.openedAt))
+  const target = openRegs.find((r) => r.id === targetId) ?? openRegs[0]
+  const quickLaunch = (name: string, price: number) => {
+    if (!target) return
+    const e: CashEntry = { id: uid(), type: 'in', description: name, amount: price, date: todayISO(), time: nowTime() }
+    upsert('cashRegisters', { ...target, entries: [e, ...target.entries] })
+    toast(`${name} lançada — ${money(price)}`)
+  }
 
   const create = (name: string, kind: CashRegister['kind'], opening: number) => {
     const r: CashRegister = {
@@ -72,6 +101,19 @@ export default function Caixa() {
           tone="green"
         />
       </div>
+      {target ? (
+        <div className="card mb-4 space-y-3 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">Lançar lavagem</p>
+            <span className="text-sm tabular-nums text-gold-300">{money(balance(target))}</span>
+          </div>
+          {openRegs.length > 1 && (
+            <Chips value={target.id} onChange={setTargetId} options={openRegs.map((r) => ({ value: r.id, label: r.name }))} />
+          )}
+          {openRegs.length === 1 && <p className="-mt-2 text-xs text-muted">No caixa: {target.name}</p>}
+          <WashGrid onPick={quickLaunch} />
+        </div>
+      ) : null}
       <div className="mb-4">
         <Chips
           value={tab}
@@ -144,6 +186,7 @@ function NewRegister({ open, onClose, onCreate }: { open: boolean; onClose: () =
   const [name, setName] = useState('')
   const [kind, setKind] = useState<CashRegister['kind']>('turno')
   const [opening, setOpening] = useState('')
+  const [showOpening, setShowOpening] = useState(false)
   const submit = () => {
     onCreate(name, kind, num(opening))
     setName('')
@@ -176,12 +219,18 @@ function NewRegister({ open, onClose, onCreate }: { open: boolean; onClose: () =
         <p className="text-[13px] text-muted">
           {kind === 'turno' ? 'Abre com valor inicial e fecha com conferência do dinheiro contado.' : 'Caixa permanente para outros controles. Não precisa fechar.'}
         </p>
-        <Field label="Nome">
+        <Field label="Nome (opcional)">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'controle' ? 'Ex.: Gastos da loja' : 'Ex.: Turno manhã'} />
         </Field>
-        <Field label="Valor inicial (R$)">
-          <Input value={opening} onChange={(e) => setOpening(e.target.value)} inputMode="decimal" placeholder="0,00" />
-        </Field>
+        {showOpening ? (
+          <Field label="Valor inicial (R$)">
+            <Input value={opening} onChange={(e) => setOpening(e.target.value)} inputMode="decimal" placeholder="0,00" />
+          </Field>
+        ) : (
+          <button onClick={() => setShowOpening(true)} className="text-[13px] text-muted underline">
+            Informar valor inicial (opcional)
+          </button>
+        )}
       </div>
     </Sheet>
   )
@@ -301,21 +350,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
             ]}
           />
           {type === 'in' && (
-            <div className="grid grid-cols-2 gap-2">
-              {LAVAGENS.map((l) => (
-                <button
-                  key={l.name}
-                  onClick={() => quick(l.name, l.price)}
-                  className="flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
-                >
-                  <Car size={26} className="shrink-0 text-fg" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[12.5px] font-medium">{l.name}</span>
-                    <span className="block font-display text-[17px] font-bold tabular-nums text-gold-400">{money(l.price)}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <WashGrid onPick={quick} />
           )}
           {type === 'in' && !manual ? (
             <button onClick={() => setManual(true)} className="w-full pt-1 text-center text-[13px] text-muted underline">
