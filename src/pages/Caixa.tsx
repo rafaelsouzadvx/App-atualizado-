@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDownCircle, ArrowUpCircle, Car, Lock, Pencil, Plus, Trash2, Unlock, Wallet } from 'lucide-react'
 import { Badge, Button, Card, Chips, Empty, Field, Input, PageHeader, Sheet, Stat, Textarea } from '../components/ui'
-import type { CashEntry, CashRegister } from '../lib/types'
+import type { CashEntry, CashMethod, CashRegister } from '../lib/types'
 import { fmtDate, money, nowTime, todayISO, uid } from '../lib/utils'
 import { useDB } from '../store/data'
 import { confirmDialog, toast } from '../store/ui'
@@ -9,6 +9,17 @@ import { confirmDialog, toast } from '../store/ui'
 /** Módulo isolado: não lê nem altera OS, financeiro ou dashboard. */
 
 const balance = (r: CashRegister) => r.entries.reduce((s, e) => s + (e.type === 'in' ? e.amount : -e.amount), r.openingBalance)
+const METHODS: CashMethod[] = ['Dinheiro', 'Cartão', 'Pix']
+const methodOf = (e: CashEntry): CashMethod => e.method ?? 'Dinheiro'
+const signed = (e: CashEntry) => (e.type === 'in' ? e.amount : -e.amount)
+/** dinheiro que deve estar fisicamente na gaveta */
+const cashExpected = (r: CashRegister) => r.entries.filter((e) => methodOf(e) === 'Dinheiro').reduce((s, e) => s + signed(e), r.openingBalance)
+const byMethod = (r: CashRegister, m: CashMethod) => r.entries.filter((e) => methodOf(e) === m).reduce((s, e) => s + signed(e), 0)
+
+function MethodChips({ value, onChange }: { value: CashMethod; onChange: (m: CashMethod) => void }) {
+  return <Chips value={value} onChange={onChange} options={METHODS.map((m) => ({ value: m, label: m }))} />
+}
+
 const DEFAULT_LAVAGENS = [
   { name: 'Lavagem N1', price: 23 },
   { name: 'Lavagem N2', price: 28 },
@@ -55,6 +66,7 @@ export default function Caixa() {
   const [openId, setOpenId] = useState<string>()
   const [targetId, setTargetId] = useState<string>()
   const [editing, setEditing] = useState(false)
+  const [method, setMethod] = useState<CashMethod>('Dinheiro')
   const current = registers.find((r) => r.id === openId)
 
   const list = registers
@@ -65,9 +77,9 @@ export default function Caixa() {
   const target = openRegs.find((r) => r.id === targetId) ?? openRegs[0]
   const quickLaunch = (name: string, price: number) => {
     if (!target) return
-    const e: CashEntry = { id: uid(), type: 'in', description: name, amount: price, date: todayISO(), time: nowTime() }
+    const e: CashEntry = { id: uid(), type: 'in', description: name, amount: price, method, date: todayISO(), time: nowTime() }
     upsert('cashRegisters', { ...target, entries: [e, ...target.entries] })
-    toast(`${name} lançada — ${money(price)}`)
+    toast(`${name} — ${money(price)} (${method})`)
   }
 
   const create = (name: string, kind: CashRegister['kind'], opening: number) => {
@@ -120,6 +132,7 @@ export default function Caixa() {
             <Chips value={target.id} onChange={setTargetId} options={openRegs.map((r) => ({ value: r.id, label: r.name }))} />
           )}
           {openRegs.length === 1 && <p className="-mt-2 text-xs text-muted">No caixa: {target.name}</p>}
+          <MethodChips value={method} onChange={setMethod} />
           <WashGrid onPick={quickLaunch} />
         </div>
       ) : null}
@@ -299,21 +312,24 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
   const [notes, setNotes] = useState(r.notes ?? '')
   const [closing, setClosing] = useState(false)
   const [manual, setManual] = useState(false)
+  const [method, setMethod] = useState<CashMethod>('Dinheiro')
+  const [editEntry, setEditEntry] = useState<CashEntry>()
   const isOpen = r.status === 'aberto'
-  const expected = balance(r)
+  const total = balance(r)
+  const expected = cashExpected(r)
 
   const add = () => {
     const v = num(amount)
     if (v <= 0) return toast('Informe um valor', 'error')
-    const e: CashEntry = { id: uid(), type, description: desc.trim() || (type === 'in' ? 'Entrada' : 'Saída'), amount: v, date: todayISO(), time: nowTime() }
+    const e: CashEntry = { id: uid(), type, description: desc.trim() || (type === 'in' ? 'Entrada' : 'Saída'), amount: v, method, date: todayISO(), time: nowTime() }
     onSave({ ...r, entries: [e, ...r.entries] })
     setDesc('')
     setAmount('')
   }
   const quick = (name: string, price: number) => {
-    const e: CashEntry = { id: uid(), type: 'in', description: name, amount: price, date: todayISO(), time: nowTime() }
+    const e: CashEntry = { id: uid(), type: 'in', description: name, amount: price, method, date: todayISO(), time: nowTime() }
     onSave({ ...r, entries: [e, ...r.entries] })
-    toast(`${name} lançada — ${money(price)}`)
+    toast(`${name} — ${money(price)} (${method})`)
   }
   const removeEntry = (id: string) => onSave({ ...r, entries: r.entries.filter((e) => e.id !== id) })
   const close = () => {
@@ -369,7 +385,15 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
     >
       <div className="mb-4 grid grid-cols-2 gap-3">
         <Stat label="Valor inicial" value={money(r.openingBalance)} />
-        <Stat label="Saldo atual" value={money(expected)} tone="gold" />
+        <Stat label="Saldo atual" value={money(total)} tone="gold" />
+      </div>
+      <div className="mb-4 grid grid-cols-3 gap-2 text-center">
+        {METHODS.map((m) => (
+          <div key={m} className="rounded-xl border border-line bg-ink/40 px-2 py-2">
+            <p className="text-[11.5px] text-muted">{m}</p>
+            <p className="text-[13.5px] font-semibold tabular-nums">{money(byMethod(r, m) + (m === 'Dinheiro' ? r.openingBalance : 0))}</p>
+          </div>
+        ))}
       </div>
 
       {!isOpen && (
@@ -384,7 +408,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
 
       {isOpen && closing && (
         <div className="mb-4 space-y-3">
-          <p className="text-sm text-muted">Esperado no caixa: <b className="text-fg">{money(expected)}</b></p>
+          <p className="text-sm text-muted">Dinheiro esperado na gaveta: <b className="text-fg">{money(expected)}</b></p>
           <Field label="Valor contado (R$)">
             <Input value={counted} onChange={(e) => setCounted(e.target.value)} inputMode="decimal" placeholder={String(expected).replace('.', ',')} />
           </Field>
@@ -396,6 +420,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
 
       {isOpen && !closing && (
         <div className="mb-4 space-y-3 rounded-2xl border border-line bg-ink/40 p-4">
+          <MethodChips value={method} onChange={setMethod} />
           <Chips
             value={type}
             onChange={setType}
@@ -437,11 +462,16 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
               {e.type === 'in' ? <ArrowUpCircle size={20} className="text-green-400" /> : <ArrowDownCircle size={20} className="text-red-400" />}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{e.description}</p>
-                <p className="text-xs text-muted">{fmtDate(e.date)} · {e.time}</p>
+                <p className="text-xs text-muted">{fmtDate(e.date)} · {e.time} · {methodOf(e)}</p>
               </div>
               <span className={`font-semibold tabular-nums ${e.type === 'in' ? 'text-green-300' : 'text-red-300'}`}>
                 {e.type === 'in' ? '+' : '−'} {money(e.amount)}
               </span>
+              {isOpen && (
+                <button onClick={() => setEditEntry(e)} aria-label="Editar lançamento" className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-white/5">
+                  <Pencil size={16} />
+                </button>
+              )}
               {isOpen && (
                 <button onClick={() => removeEntry(e.id)} aria-label="Excluir lançamento" className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-white/5">
                   <Trash2 size={16} />
@@ -451,6 +481,54 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
           ))}
         </ul>
       )}
+      {editEntry && (
+        <EditEntry
+          e={editEntry}
+          onClose={() => setEditEntry(undefined)}
+          onSave={(n) => {
+            onSave({ ...r, entries: r.entries.map((x) => (x.id === n.id ? n : x)) })
+            setEditEntry(undefined)
+            toast('Lançamento atualizado')
+          }}
+        />
+      )}
+    </Sheet>
+  )
+}
+
+function EditEntry({ e, onClose, onSave }: { e: CashEntry; onClose: () => void; onSave: (e: CashEntry) => void }) {
+  const [desc, setDesc] = useState(e.description)
+  const [amount, setAmount] = useState(String(e.amount).replace('.', ','))
+  const [method, setMethod] = useState<CashMethod>(methodOf(e))
+  const save = () => {
+    const v = num(amount)
+    if (v <= 0) return toast('Informe um valor', 'error')
+    onSave({ ...e, description: desc.trim() || e.description, amount: v, method })
+  }
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Editar lançamento"
+      size="sm"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={save}>
+            Salvar
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <MethodChips value={method} onChange={setMethod} />
+        <Field label="Descrição">
+          <Input value={desc} onChange={(ev) => setDesc(ev.target.value)} />
+        </Field>
+        <Field label="Valor (R$)">
+          <Input value={amount} onChange={(ev) => setAmount(ev.target.value)} inputMode="decimal" />
+        </Field>
+      </div>
     </Sheet>
   )
 }

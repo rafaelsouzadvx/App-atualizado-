@@ -133,8 +133,12 @@ export interface Settings {
   washPrices?: { name: string; price: number }[]
 }
 
+export type CashMethod = 'Dinheiro' | 'Cartão' | 'Pix'
+
 export interface CashEntry {
   id: ID
+  /** forma de pagamento; sem valor = Dinheiro (lançamentos antigos) */
+  method?: CashMethod
   type: 'in' | 'out'
   description: string
   amount: number
