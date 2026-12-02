@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { ArrowDownCircle, ArrowUpCircle, Car, Download, Lock, Pencil, Plus, Trash2, Unlock, Wallet } from 'lucide-react'
 import { Badge, Button, Card, Chips, Empty, Field, Input, PageHeader, Sheet, Stat, Textarea } from '../components/ui'
 import type { CashEntry, CashMethod, CashRegister } from '../lib/types'
-import { downloadFile, fmtDate, money, nowTime, toCSV, todayISO, uid } from '../lib/utils'
+import { fmtDate, money, nowTime, todayISO, uid } from '../lib/utils'
+import { downloadXlsx, type Cell } from '../lib/xlsx'
 import { useDB } from '../store/data'
 import { confirmDialog, toast } from '../store/ui'
 
@@ -16,32 +17,36 @@ const signed = (e: CashEntry) => (e.type === 'in' ? e.amount : -e.amount)
 const cashExpected = (r: CashRegister) => r.entries.filter((e) => methodOf(e) === 'Dinheiro').reduce((s, e) => s + signed(e), r.openingBalance)
 const byMethod = (r: CashRegister, m: CashMethod) => r.entries.filter((e) => methodOf(e) === m).reduce((s, e) => s + signed(e), 0)
 
-const dec = (n: number) => n.toFixed(2).replace('.', ',')
 const fmtDT = (iso?: string) => (iso ? `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toTimeString().slice(0, 5)}` : '')
 
-/** Planilha (CSV com ';' e acentos — abre direto no Excel) */
+/** Planilha Excel (.xlsx) com duas abas: Resumo e Lançamentos */
 function exportRegister(r: CashRegister) {
   const exp = cashExpected(r)
-  const rows: (string | number)[][] = [
-    ['Caixa', r.name],
-    ['Tipo', r.kind === 'controle' ? 'Controle' : 'Turno'],
-    ['Aberto em', fmtDT(r.openedAt)],
-    ['Fechado em', fmtDT(r.closedAt)],
-    ['Valor inicial', dec(r.openingBalance)],
+  const b = (v: string | number) => ({ v, bold: true })
+  const resumo: Cell[][] = [
+    [b('Caixa'), r.name],
+    [b('Tipo'), r.kind === 'controle' ? 'Controle' : 'Turno'],
+    [b('Aberto em'), fmtDT(r.openedAt)],
+    [b('Fechado em'), fmtDT(r.closedAt)],
+    [b('Valor inicial'), r.openingBalance],
     [],
-    ['Resumo por forma de pagamento'],
-    ...METHODS.map((m) => [m, dec(byMethod(r, m) + (m === 'Dinheiro' ? r.openingBalance : 0))]),
-    ['Saldo total', dec(balance(r))],
-    ['Dinheiro esperado na gaveta', dec(exp)],
-    ...(r.countedAmount !== undefined ? [['Dinheiro contado', dec(r.countedAmount)], ['Diferença', dec(r.countedAmount - exp)]] : []),
-    ...(r.notes ? [['Observações', r.notes]] : []),
-    [],
-    ['Data', 'Hora', 'Tipo', 'Descrição', 'Forma', 'Valor'],
-    ...[...r.entries].reverse().map((e) => [fmtDate(e.date), e.time, e.type === 'in' ? 'Entrada' : 'Saída', e.description, methodOf(e), dec(signed(e))]),
+    [b('Por forma de pagamento')],
+    ...METHODS.map((m): Cell[] => [m, byMethod(r, m) + (m === 'Dinheiro' ? r.openingBalance : 0)]),
+    [b('Saldo total'), b(balance(r))],
+    [b('Dinheiro esperado na gaveta'), exp],
+    ...(r.countedAmount !== undefined ? ([[b('Dinheiro contado'), r.countedAmount], [b('Diferença'), r.countedAmount - exp]] as Cell[][]) : []),
+    ...(r.notes ? ([[b('Observações'), r.notes]] as Cell[][]) : []),
+  ]
+  const lanc: Cell[][] = [
+    ['Data', 'Hora', 'Tipo', 'Descrição', 'Forma', 'Valor'].map((h) => b(h)),
+    ...[...r.entries].reverse().map((e): Cell[] => [fmtDate(e.date), e.time, e.type === 'in' ? 'Entrada' : 'Saída', e.description, methodOf(e), signed(e)]),
   ]
   const slug = r.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'caixa'
-  downloadFile(`caixa-${slug}-${todayISO()}.csv`, toCSV(rows))
-  toast('Planilha baixada')
+  downloadXlsx(`caixa-${slug}-${todayISO()}.xlsx`, [
+    { name: 'Resumo', rows: resumo, widths: [32, 22] },
+    { name: 'Lançamentos', rows: lanc, widths: [12, 8, 10, 32, 12, 14] },
+  ])
+  toast('Planilha Excel baixada')
 }
 
 function MethodChips({ value, onChange }: { value: CashMethod; onChange: (m: CashMethod) => void }) {
