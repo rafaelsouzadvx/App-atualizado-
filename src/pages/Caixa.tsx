@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownCircle, ArrowUpCircle, Car, Lock, Plus, Trash2, Unlock, Wallet } from 'lucide-react'
+import { ArrowDownCircle, ArrowUpCircle, Car, Lock, Pencil, Plus, Trash2, Unlock, Wallet } from 'lucide-react'
 import { Badge, Button, Card, Chips, Empty, Field, Input, PageHeader, Sheet, Stat, Textarea } from '../components/ui'
 import type { CashEntry, CashRegister } from '../lib/types'
 import { fmtDate, money, nowTime, todayISO, uid } from '../lib/utils'
@@ -9,7 +9,7 @@ import { confirmDialog, toast } from '../store/ui'
 /** Módulo isolado: não lê nem altera OS, financeiro ou dashboard. */
 
 const balance = (r: CashRegister) => r.entries.reduce((s, e) => s + (e.type === 'in' ? e.amount : -e.amount), r.openingBalance)
-const LAVAGENS = [
+const DEFAULT_LAVAGENS = [
   { name: 'Lavagem N1', price: 23 },
   { name: 'Lavagem N2', price: 28 },
   { name: 'Lavagem N3', price: 33 },
@@ -21,10 +21,13 @@ const LAVAGENS = [
   { name: 'Lavagem N9', price: 90 },
   { name: 'Lavagem N10', price: 100 },
 ]
+const useWashes = () => useDB((s) => s.settings.washPrices) ?? DEFAULT_LAVAGENS
+
 function WashGrid({ onPick }: { onPick: (name: string, price: number) => void }) {
+  const washes = useWashes()
   return (
     <div className="grid grid-cols-2 gap-2">
-      {LAVAGENS.map((l) => (
+      {washes.map((l) => (
         <button
           key={l.name}
           onClick={() => onPick(l.name, l.price)}
@@ -51,6 +54,7 @@ export default function Caixa() {
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState<string>()
   const [targetId, setTargetId] = useState<string>()
+  const [editing, setEditing] = useState(false)
   const current = registers.find((r) => r.id === openId)
 
   const list = registers
@@ -105,7 +109,12 @@ export default function Caixa() {
         <div className="card mb-4 space-y-3 p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="font-semibold">Lançar lavagem</p>
-            <span className="text-sm tabular-nums text-gold-300">{money(balance(target))}</span>
+            <div className="flex items-center gap-3">
+              <span className="text-sm tabular-nums text-gold-300">{money(balance(target))}</span>
+              <Button size="sm" icon={Pencil} onClick={() => setEditing(true)}>
+                Editar
+              </Button>
+            </div>
           </div>
           {openRegs.length > 1 && (
             <Chips value={target.id} onChange={setTargetId} options={openRegs.map((r) => ({ value: r.id, label: r.name }))} />
@@ -162,6 +171,7 @@ export default function Caixa() {
         </div>
       )}
 
+      <EditWashes open={editing} onClose={() => setEditing(false)} />
       <NewRegister open={creating} onClose={() => setCreating(false)} onCreate={create} />
 
       {current && (
@@ -179,6 +189,51 @@ export default function Caixa() {
         />
       )}
     </div>
+  )
+}
+
+function EditWashes({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const saved = useWashes()
+  const updateSettings = useDB((s) => s.updateSettings)
+  const [rows, setRows] = useState<{ name: string; price: string }[]>([])
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open && !wasOpen) {
+    setWasOpen(true)
+    setRows(saved.map((w) => ({ name: w.name, price: String(w.price).replace('.', ',') })))
+  }
+  if (!open && wasOpen) setWasOpen(false)
+  const set = (i: number, k: 'name' | 'price', v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const save = () => {
+    const list = rows.map((r, i) => ({ name: r.name.trim() || `Lavagem ${i + 1}`, price: Math.max(0, num(r.price)) }))
+    updateSettings({ washPrices: list })
+    toast('Valores atualizados')
+    onClose()
+  }
+  const reset = () => setRows(DEFAULT_LAVAGENS.map((w) => ({ name: w.name, price: String(w.price) })))
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Editar lavagens"
+      subtitle="Altere o nome ou o valor de cada botão"
+      footer={
+        <>
+          <Button onClick={reset}>Padrão</Button>
+          <Button variant="primary" onClick={save}>
+            Salvar
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-2.5">
+        {rows.map((r, i) => (
+          <div key={i} className="grid grid-cols-[1fr_120px] gap-2">
+            <Input value={r.name} onChange={(e) => set(i, 'name', e.target.value)} aria-label={`Nome ${i + 1}`} />
+            <Input value={r.price} onChange={(e) => set(i, 'price', e.target.value)} inputMode="decimal" aria-label={`Valor ${i + 1}`} />
+          </div>
+        ))}
+      </div>
+    </Sheet>
   )
 }
 

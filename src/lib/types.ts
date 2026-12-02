@@ -129,6 +129,8 @@ export interface Settings {
   openTime: string
   closeTime: string
   templates: { id: ID; title: string; text: string }[]
+  /** valores dos botões de lavagem do Caixa (opcional; sem isso usa a tabela padrão) */
+  washPrices?: { name: string; price: number }[]
 }
 
 export interface CashEntry {
