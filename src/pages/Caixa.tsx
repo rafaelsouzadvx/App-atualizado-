@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownCircle, ArrowUpCircle, Lock, Plus, Trash2, Unlock, Wallet } from 'lucide-react'
+import { ArrowDownCircle, ArrowUpCircle, Car, Lock, Plus, Trash2, Unlock, Wallet } from 'lucide-react'
 import { Badge, Button, Card, Chips, Empty, Field, Input, PageHeader, Sheet, Stat, Textarea } from '../components/ui'
 import type { CashEntry, CashRegister } from '../lib/types'
 import { fmtDate, money, nowTime, todayISO, uid } from '../lib/utils'
@@ -9,6 +9,18 @@ import { confirmDialog, toast } from '../store/ui'
 /** Módulo isolado: não lê nem altera OS, financeiro ou dashboard. */
 
 const balance = (r: CashRegister) => r.entries.reduce((s, e) => s + (e.type === 'in' ? e.amount : -e.amount), r.openingBalance)
+const LAVAGENS = [
+  { name: 'Lavagem N1', price: 23 },
+  { name: 'Lavagem N2', price: 28 },
+  { name: 'Lavagem N3', price: 33 },
+  { name: 'Lavagem N4', price: 38 },
+  { name: 'Lavagem N5', price: 38 },
+  { name: 'Lavagem N6', price: 50 },
+  { name: 'Lavagem N7', price: 70 },
+  { name: 'Lavagem N8', price: 80 },
+  { name: 'Lavagem N9', price: 90 },
+  { name: 'Lavagem N10', price: 100 },
+]
 const num = (v: string) => Number(v.replace(',', '.')) || 0
 
 export default function Caixa() {
@@ -182,6 +194,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
   const [counted, setCounted] = useState('')
   const [notes, setNotes] = useState(r.notes ?? '')
   const [closing, setClosing] = useState(false)
+  const [manual, setManual] = useState(false)
   const isOpen = r.status === 'aberto'
   const expected = balance(r)
 
@@ -192,6 +205,11 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
     onSave({ ...r, entries: [e, ...r.entries] })
     setDesc('')
     setAmount('')
+  }
+  const quick = (name: string, price: number) => {
+    const e: CashEntry = { id: uid(), type: 'in', description: name, amount: price, date: todayISO(), time: nowTime() }
+    onSave({ ...r, entries: [e, ...r.entries] })
+    toast(`${name} lançada — ${money(price)}`)
   }
   const removeEntry = (id: string) => onSave({ ...r, entries: r.entries.filter((e) => e.id !== id) })
   const close = () => {
@@ -282,15 +300,40 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
               { value: 'out', label: 'Saída' },
             ]}
           />
-          <Field label="Descrição">
-            <Input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={type === 'in' ? 'Ex.: Suprimento, venda avulsa' : 'Ex.: Sangria, compra de produto'} />
-          </Field>
-          <Field label="Valor (R$)">
-            <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0,00" />
-          </Field>
-          <Button variant="primary" icon={Plus} className="w-full" onClick={add}>
-            Lançar
-          </Button>
+          {type === 'in' && (
+            <div className="grid grid-cols-2 gap-2">
+              {LAVAGENS.map((l) => (
+                <button
+                  key={l.name}
+                  onClick={() => quick(l.name, l.price)}
+                  className="flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
+                >
+                  <Car size={26} className="shrink-0 text-fg" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12.5px] font-medium">{l.name}</span>
+                    <span className="block font-display text-[17px] font-bold tabular-nums text-gold-400">{money(l.price)}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {type === 'in' && !manual ? (
+            <button onClick={() => setManual(true)} className="w-full pt-1 text-center text-[13px] text-muted underline">
+              Outro valor
+            </button>
+          ) : (
+            <>
+              <Field label="Descrição">
+                <Input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={type === 'in' ? 'Ex.: Suprimento, venda avulsa' : 'Ex.: Sangria, compra de produto'} />
+              </Field>
+              <Field label="Valor (R$)">
+                <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0,00" />
+              </Field>
+              <Button variant="primary" icon={Plus} className="w-full" onClick={add}>
+                Lançar
+              </Button>
+            </>
+          )}
         </div>
       )}
 
