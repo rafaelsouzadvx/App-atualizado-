@@ -296,6 +296,7 @@ export function createSeed(): DB {
     transactions,
     products,
     inspections,
+    cashRegisters: [],
     settings: {
       businessName: 'JAT Wash Lava Rápido',
       ownerName: 'Rafael',

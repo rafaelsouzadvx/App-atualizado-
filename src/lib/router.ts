@@ -12,9 +12,10 @@ export type Route =
   | 'vistoria'
   | 'relatorios'
   | 'estoque'
+  | 'caixa'
   | 'config'
 
-const ROUTES: Route[] = ['dashboard', 'clientes', 'veiculos', 'agenda', 'servicos', 'os', 'financeiro', 'whatsapp', 'vistoria', 'relatorios', 'estoque', 'config']
+const ROUTES: Route[] = ['dashboard', 'clientes', 'veiculos', 'agenda', 'servicos', 'os', 'financeiro', 'whatsapp', 'vistoria', 'relatorios', 'estoque', 'caixa', 'config']
 
 const read = (): Route => {
   const h = location.hash.replace(/^#\/?/, '').split('?')[0] as Route

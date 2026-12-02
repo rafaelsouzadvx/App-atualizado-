@@ -131,6 +131,29 @@ export interface Settings {
   templates: { id: ID; title: string; text: string }[]
 }
 
+export interface CashEntry {
+  id: ID
+  type: 'in' | 'out'
+  description: string
+  amount: number
+  date: string
+  time: string
+}
+
+/** Caixa independente: "turno" abre/fecha com conferência; "controle" é permanente e não fecha. */
+export interface CashRegister {
+  id: ID
+  name: string
+  kind: 'turno' | 'controle'
+  openingBalance: number
+  entries: CashEntry[]
+  status: 'aberto' | 'fechado'
+  openedAt: string
+  closedAt?: string
+  countedAmount?: number
+  notes?: string
+}
+
 export interface DB {
   clients: Client[]
   vehicles: Vehicle[]
@@ -140,5 +163,6 @@ export interface DB {
   transactions: Transaction[]
   products: Product[]
   inspections: Inspection[]
+  cashRegisters: CashRegister[]
   settings: Settings
 }

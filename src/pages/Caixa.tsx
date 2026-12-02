@@ -1,0 +1,323 @@
+import { useState } from 'react'
+import { ArrowDownCircle, ArrowUpCircle, Lock, Plus, Trash2, Unlock, Wallet } from 'lucide-react'
+import { Badge, Button, Card, Chips, Empty, Field, Input, PageHeader, Sheet, Stat, Textarea } from '../components/ui'
+import type { CashEntry, CashRegister } from '../lib/types'
+import { fmtDate, money, nowTime, todayISO, uid } from '../lib/utils'
+import { useDB } from '../store/data'
+import { confirmDialog, toast } from '../store/ui'
+
+/** Módulo isolado: não lê nem altera OS, financeiro ou dashboard. */
+
+const balance = (r: CashRegister) => r.entries.reduce((s, e) => s + (e.type === 'in' ? e.amount : -e.amount), r.openingBalance)
+const num = (v: string) => Number(v.replace(',', '.')) || 0
+
+export default function Caixa() {
+  const registers = useDB((s) => s.cashRegisters)
+  const upsert = useDB((s) => s.upsert)
+  const remove = useDB((s) => s.remove)
+  const [tab, setTab] = useState<'abertos' | 'fechados'>('abertos')
+  const [creating, setCreating] = useState(false)
+  const [openId, setOpenId] = useState<string>()
+  const current = registers.find((r) => r.id === openId)
+
+  const list = registers
+    .filter((r) => (tab === 'abertos' ? r.status === 'aberto' : r.status === 'fechado'))
+    .sort((a, b) => b.openedAt.localeCompare(a.openedAt))
+  const openCount = registers.filter((r) => r.status === 'aberto').length
+
+  const create = (name: string, kind: CashRegister['kind'], opening: number) => {
+    const r: CashRegister = {
+      id: uid(),
+      name: name.trim() || (kind === 'controle' ? 'Caixa de controle' : `Caixa ${fmtDate(todayISO())}`),
+      kind,
+      openingBalance: opening,
+      entries: [],
+      status: 'aberto',
+      openedAt: new Date().toISOString(),
+    }
+    upsert('cashRegisters', r)
+    setCreating(false)
+    setOpenId(r.id)
+    toast('Caixa aberto')
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Caixa"
+        subtitle="Caixas independentes para outros controles"
+        actions={
+          <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+            Novo caixa
+          </Button>
+        }
+      />
+      <div className="mb-4 grid grid-cols-2 gap-3">
+        <Stat label="Caixas abertos" value={String(openCount)} tone="gold" />
+        <Stat
+          label="Saldo nos abertos"
+          value={money(registers.filter((r) => r.status === 'aberto').reduce((s, r) => s + balance(r), 0))}
+          tone="green"
+        />
+      </div>
+      <div className="mb-4">
+        <Chips
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'abertos', label: 'Abertos', count: openCount },
+            { value: 'fechados', label: 'Fechados', count: registers.length - openCount },
+          ]}
+        />
+      </div>
+
+      {list.length === 0 ? (
+        <Card>
+          <Empty
+            icon={Wallet}
+            title={tab === 'abertos' ? 'Nenhum caixa aberto' : 'Nenhum caixa fechado'}
+            text="Abra um caixa por turno ou crie um caixa de controle permanente."
+            action={
+              tab === 'abertos' && (
+                <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+                  Novo caixa
+                </Button>
+              )
+            }
+          />
+        </Card>
+      ) : (
+        <div className="space-y-2.5">
+          {list.map((r) => (
+            <button key={r.id} onClick={() => setOpenId(r.id)} className="card flex w-full items-center gap-3 p-4 text-left active:scale-[0.99]">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gold-500/10 text-gold-400">
+                <Wallet size={22} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{r.name}</p>
+                <p className="text-xs text-muted">
+                  Aberto em {fmtDate(r.openedAt.slice(0, 10))} · {r.entries.length} lançamento(s)
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="font-display font-semibold tabular-nums">{money(balance(r))}</p>
+                <Badge tone={r.kind === 'controle' ? 'violet' : 'blue'}>{r.kind === 'controle' ? 'Controle' : 'Turno'}</Badge>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <NewRegister open={creating} onClose={() => setCreating(false)} onCreate={create} />
+
+      {current && (
+        <RegisterSheet
+          r={current}
+          onClose={() => setOpenId(undefined)}
+          onSave={(r) => upsert('cashRegisters', r)}
+          onDelete={async () => {
+            const ok = await confirmDialog({ title: 'Excluir este caixa?', message: 'Todos os lançamentos dele serão apagados.', confirmLabel: 'Excluir' })
+            if (ok) {
+              remove('cashRegisters', current.id)
+              setOpenId(undefined)
+            }
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function NewRegister({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (n: string, k: CashRegister['kind'], o: number) => void }) {
+  const [name, setName] = useState('')
+  const [kind, setKind] = useState<CashRegister['kind']>('turno')
+  const [opening, setOpening] = useState('')
+  const submit = () => {
+    onCreate(name, kind, num(opening))
+    setName('')
+    setOpening('')
+  }
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Novo caixa"
+      size="sm"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={submit}>
+            Abrir caixa
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Chips
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: 'turno', label: 'Por turno' },
+            { value: 'controle', label: 'Controle' },
+          ]}
+        />
+        <p className="text-[13px] text-muted">
+          {kind === 'turno' ? 'Abre com valor inicial e fecha com conferência do dinheiro contado.' : 'Caixa permanente para outros controles. Não precisa fechar.'}
+        </p>
+        <Field label="Nome">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'controle' ? 'Ex.: Gastos da loja' : 'Ex.: Turno manhã'} />
+        </Field>
+        <Field label="Valor inicial (R$)">
+          <Input value={opening} onChange={(e) => setOpening(e.target.value)} inputMode="decimal" placeholder="0,00" />
+        </Field>
+      </div>
+    </Sheet>
+  )
+}
+
+function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onClose: () => void; onSave: (r: CashRegister) => void; onDelete: () => void }) {
+  const [type, setType] = useState<CashEntry['type']>('in')
+  const [desc, setDesc] = useState('')
+  const [amount, setAmount] = useState('')
+  const [counted, setCounted] = useState('')
+  const [notes, setNotes] = useState(r.notes ?? '')
+  const [closing, setClosing] = useState(false)
+  const isOpen = r.status === 'aberto'
+  const expected = balance(r)
+
+  const add = () => {
+    const v = num(amount)
+    if (v <= 0) return toast('Informe um valor', 'error')
+    const e: CashEntry = { id: uid(), type, description: desc.trim() || (type === 'in' ? 'Entrada' : 'Saída'), amount: v, date: todayISO(), time: nowTime() }
+    onSave({ ...r, entries: [e, ...r.entries] })
+    setDesc('')
+    setAmount('')
+  }
+  const removeEntry = (id: string) => onSave({ ...r, entries: r.entries.filter((e) => e.id !== id) })
+  const close = () => {
+    const c = counted === '' ? expected : num(counted)
+    onSave({ ...r, status: 'fechado', closedAt: new Date().toISOString(), countedAmount: c, notes })
+    toast('Caixa fechado')
+    onClose()
+  }
+  const reopen = () => onSave({ ...r, status: 'aberto', closedAt: undefined, countedAmount: undefined })
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={r.name}
+      subtitle={r.kind === 'controle' ? 'Caixa de controle' : `Aberto em ${fmtDate(r.openedAt.slice(0, 10))}`}
+      footer={
+        isOpen ? (
+          r.kind === 'turno' ? (
+            closing ? (
+              <>
+                <Button onClick={() => setClosing(false)}>Voltar</Button>
+                <Button variant="primary" icon={Lock} onClick={close}>
+                  Confirmar fechamento
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="danger" icon={Trash2} onClick={onDelete}>
+                  Excluir
+                </Button>
+                <Button variant="primary" icon={Lock} onClick={() => setClosing(true)}>
+                  Fechar caixa
+                </Button>
+              </>
+            )
+          ) : (
+            <Button variant="danger" icon={Trash2} onClick={onDelete}>
+              Excluir caixa
+            </Button>
+          )
+        ) : (
+          <>
+            <Button variant="danger" icon={Trash2} onClick={onDelete}>
+              Excluir
+            </Button>
+            <Button icon={Unlock} onClick={reopen}>
+              Reabrir
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="mb-4 grid grid-cols-2 gap-3">
+        <Stat label="Valor inicial" value={money(r.openingBalance)} />
+        <Stat label="Saldo atual" value={money(expected)} tone="gold" />
+      </div>
+
+      {!isOpen && (
+        <div className="mb-4 rounded-2xl border border-line bg-ink/40 p-4 text-sm">
+          <p>Contado no fechamento: <b>{money(r.countedAmount ?? expected)}</b></p>
+          <p className={(r.countedAmount ?? expected) - expected === 0 ? 'text-green-300' : 'text-red-300'}>
+            Diferença: {money((r.countedAmount ?? expected) - expected)}
+          </p>
+          {r.notes && <p className="mt-2 text-muted">{r.notes}</p>}
+        </div>
+      )}
+
+      {isOpen && closing && (
+        <div className="mb-4 space-y-3">
+          <p className="text-sm text-muted">Esperado no caixa: <b className="text-fg">{money(expected)}</b></p>
+          <Field label="Valor contado (R$)">
+            <Input value={counted} onChange={(e) => setCounted(e.target.value)} inputMode="decimal" placeholder={String(expected).replace('.', ',')} />
+          </Field>
+          <Field label="Observações">
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </Field>
+        </div>
+      )}
+
+      {isOpen && !closing && (
+        <div className="mb-4 space-y-3 rounded-2xl border border-line bg-ink/40 p-4">
+          <Chips
+            value={type}
+            onChange={setType}
+            options={[
+              { value: 'in', label: 'Entrada' },
+              { value: 'out', label: 'Saída' },
+            ]}
+          />
+          <Field label="Descrição">
+            <Input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={type === 'in' ? 'Ex.: Suprimento, venda avulsa' : 'Ex.: Sangria, compra de produto'} />
+          </Field>
+          <Field label="Valor (R$)">
+            <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0,00" />
+          </Field>
+          <Button variant="primary" icon={Plus} className="w-full" onClick={add}>
+            Lançar
+          </Button>
+        </div>
+      )}
+
+      <p className="mb-2 text-[12.5px] font-medium text-muted">Lançamentos</p>
+      {r.entries.length === 0 ? (
+        <p className="py-4 text-center text-sm text-subtle">Nenhum lançamento ainda.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {r.entries.map((e) => (
+            <li key={e.id} className="flex items-center gap-3 py-2.5">
+              {e.type === 'in' ? <ArrowUpCircle size={20} className="text-green-400" /> : <ArrowDownCircle size={20} className="text-red-400" />}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{e.description}</p>
+                <p className="text-xs text-muted">{fmtDate(e.date)} · {e.time}</p>
+              </div>
+              <span className={`font-semibold tabular-nums ${e.type === 'in' ? 'text-green-300' : 'text-red-300'}`}>
+                {e.type === 'in' ? '+' : '−'} {money(e.amount)}
+              </span>
+              {isOpen && (
+                <button onClick={() => removeEntry(e.id)} aria-label="Excluir lançamento" className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-white/5">
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  )
+}
