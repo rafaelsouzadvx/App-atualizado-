@@ -41,7 +41,7 @@ export const getSyncKey = () => read(KEY_LS)
 
 const snapshot = () => {
   const s = useDB.getState()
-  return { clients: s.clients, vehicles: s.vehicles, services: s.services, orders: s.orders, quotes: s.quotes, transactions: s.transactions, products: s.products, inspections: s.inspections, settings: s.settings, anchor: s.anchor }
+  return { clients: s.clients, vehicles: s.vehicles, services: s.services, orders: s.orders, quotes: s.quotes, transactions: s.transactions, products: s.products, inspections: s.inspections, cashRegisters: s.cashRegisters, settings: s.settings, anchor: s.anchor }
 }
 const refs = () => Object.values(snapshot())
 

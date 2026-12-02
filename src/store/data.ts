@@ -151,6 +151,7 @@ export const useDB = create<Store>()(
         transactions: s.transactions,
         products: s.products,
         inspections: s.inspections,
+        cashRegisters: s.cashRegisters,
         settings: s.settings,
         anchor: s.anchor,
       }),

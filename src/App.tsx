@@ -17,6 +17,7 @@ const pages: Record<Exclude<Route, 'dashboard'>, React.LazyExoticComponent<() =>
   vistoria: lazy(() => import('./pages/Vistoria')),
   relatorios: lazy(() => import('./pages/Relatorios')),
   estoque: lazy(() => import('./pages/Estoque')),
+  caixa: lazy(() => import('./pages/Caixa')),
   config: lazy(() => import('./pages/Config')),
 }
 
@@ -32,6 +33,7 @@ const TITLES: Record<Route, string> = {
   vistoria: 'Vistoria',
   relatorios: 'Relatórios',
   estoque: 'Estoque',
+  caixa: 'Caixa',
   config: 'Configurações',
 }
 

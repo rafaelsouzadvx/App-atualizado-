@@ -10,6 +10,7 @@ import {
   Package,
   Settings,
   Users,
+  Wallet,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
@@ -27,5 +28,6 @@ export const NAV: { route: Route; label: string; icon: LucideIcon; short?: strin
   { route: 'vistoria', label: 'Vistoria', icon: ClipboardCheck },
   { route: 'relatorios', label: 'Relatórios', icon: BarChart3 },
   { route: 'estoque', label: 'Estoque', icon: Package },
+  { route: 'caixa', label: 'Caixa', icon: Wallet },
   { route: 'config', label: 'Configurações', icon: Settings },
 ]
