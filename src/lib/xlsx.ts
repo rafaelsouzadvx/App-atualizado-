@@ -1,6 +1,7 @@
 /** Gerador mínimo de .xlsx (sem dependências): ZIP sem compressão + XML da planilha. */
 
-export type Cell = string | number | null | { v: string | number; bold?: boolean }
+/** plain = número sem formato de moeda (ex.: quantidades) */
+export type Cell = string | number | null | { v: string | number; bold?: boolean; plain?: boolean }
 export interface Sheet {
   name: string
   rows: Cell[][]
@@ -20,7 +21,7 @@ const col = (i: number) => {
   return s
 }
 
-// estilos: 0 normal · 1 negrito · 2 moeda (R$) · 3 moeda negrito
+// estilos: 0 normal · 1 negrito · 2 moeda (R$) · 3 moeda negrito · 4 número · 5 número negrito
 function sheetXml(s: Sheet) {
   const cols = s.widths?.length ? `<cols>${s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : ''
   const rows = s.rows
@@ -29,9 +30,10 @@ function sheetXml(s: Sheet) {
         .map((c, i) => {
           if (c === null || c === '') return ''
           const bold = typeof c === 'object' ? !!c.bold : false
+          const plain = typeof c === 'object' ? !!c.plain : false
           const v = typeof c === 'object' ? c.v : c
           const ref = `${col(i)}${r + 1}`
-          if (typeof v === 'number') return `<c r="${ref}" s="${bold ? 3 : 2}"><v>${Number.isFinite(v) ? v : 0}</v></c>`
+          if (typeof v === 'number') return `<c r="${ref}" s="${plain ? (bold ? 5 : 4) : bold ? 3 : 2}"><v>${Number.isFinite(v) ? v : 0}</v></c>`
           return `<c r="${ref}" t="inlineStr"${bold ? ' s="1"' : ''}><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`
         })
         .join('')
@@ -41,7 +43,7 @@ function sheetXml(s: Sheet) {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${rows}</sheetData></worksheet>`
 }
 
-const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00;[Red]\\-&quot;R$&quot;\\ #,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
+const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00;[Red]\\-&quot;R$&quot;\\ #,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/><xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="1" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
 
 let table: Uint32Array | undefined
 const crc32 = (d: Uint8Array) => {

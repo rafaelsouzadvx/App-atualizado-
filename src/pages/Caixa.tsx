@@ -20,15 +20,32 @@ const byMethod = (r: CashRegister, m: CashMethod) => r.entries.filter((e) => met
 const fmtDT = (iso?: string) => (iso ? `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toTimeString().slice(0, 5)}` : '')
 
 /** Planilha Excel (.xlsx) com duas abas: Resumo e Lançamentos */
-function exportRegister(r: CashRegister) {
+function exportRegister(r: CashRegister, washNames: string[]) {
   const exp = cashExpected(r)
   const b = (v: string | number) => ({ v, bold: true })
+  const qty = (v: number, bold = false): Cell => ({ v, plain: true, bold })
+  // lavagens que entraram: agrupa as entradas pelo nome da lavagem (tabela atual + padrão)
+  const names = [...new Set([...washNames, ...DEFAULT_LAVAGENS.map((w) => w.name)])]
+  const ins = r.entries.filter((e) => e.type === 'in')
+  const washEntries = ins.filter((e) => names.includes(e.description))
+  const otherIns = ins.filter((e) => !names.includes(e.description))
+  const sum = (list: CashEntry[], m?: CashMethod) => list.filter((e) => !m || methodOf(e) === m).reduce((s, e) => s + e.amount, 0)
+  const line = (label: string, list: CashEntry[]): Cell[] => [label, qty(list.length), sum(list, 'Dinheiro'), sum(list, 'Cartão'), sum(list, 'Pix'), sum(list)]
+  const washLines = names.map((n) => line(n, washEntries.filter((e) => e.description === n))).filter((l) => (l[1] as { v: number }).v > 0)
+  const lavagens: Cell[][] = [
+    ['Lavagem', 'Qtd', 'Dinheiro', 'Cartão', 'Pix', 'Total'].map((h) => b(h)),
+    ...washLines,
+    ...(otherIns.length ? [line('Outras entradas', otherIns)] : []),
+    [b('TOTAL DE LAVAGENS'), qty(washEntries.length, true), b(sum(washEntries, 'Dinheiro')), b(sum(washEntries, 'Cartão')), b(sum(washEntries, 'Pix')), b(sum(washEntries))],
+  ]
   const resumo: Cell[][] = [
     [b('Caixa'), r.name],
     [b('Tipo'), r.kind === 'controle' ? 'Controle' : 'Turno'],
     [b('Aberto em'), fmtDT(r.openedAt)],
     [b('Fechado em'), fmtDT(r.closedAt)],
     [b('Valor inicial'), r.openingBalance],
+    [b('Lavagens realizadas'), qty(washEntries.length)],
+    [b('Faturamento das lavagens'), sum(washEntries)],
     [],
     [b('Por forma de pagamento')],
     ...METHODS.map((m): Cell[] => [m, byMethod(r, m) + (m === 'Dinheiro' ? r.openingBalance : 0)]),
@@ -44,6 +61,7 @@ function exportRegister(r: CashRegister) {
   const slug = r.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'caixa'
   downloadXlsx(`caixa-${slug}-${todayISO()}.xlsx`, [
     { name: 'Resumo', rows: resumo, widths: [32, 22] },
+    { name: 'Lavagens', rows: lavagens, widths: [22, 8, 14, 14, 14, 14] },
     { name: 'Lançamentos', rows: lanc, widths: [12, 8, 10, 32, 12, 14] },
   ])
   toast('Planilha Excel baixada')
@@ -347,6 +365,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
   const [manual, setManual] = useState(false)
   const [method, setMethod] = useState<CashMethod>('Dinheiro')
   const [editEntry, setEditEntry] = useState<CashEntry>()
+  const washes = useWashes()
   const isOpen = r.status === 'aberto'
   const total = balance(r)
   const expected = cashExpected(r)
@@ -514,7 +533,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
           ))}
         </ul>
       )}
-      <Button icon={Download} className="mt-4 w-full" onClick={() => exportRegister(r)}>
+      <Button icon={Download} className="mt-4 w-full" onClick={() => exportRegister(r, washes.map((w) => w.name))}>
         Baixar planilha (Excel)
       </Button>
       {editEntry && (
