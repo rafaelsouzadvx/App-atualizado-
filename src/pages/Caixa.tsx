@@ -60,9 +60,9 @@ function exportRegister(r: CashRegister, washNames: string[]) {
   ]
   const slug = r.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'caixa'
   downloadXlsx(`caixa-${slug}-${todayISO()}.xlsx`, [
-    { name: 'Resumo', rows: resumo, widths: [32, 22] },
     { name: 'Lavagens', rows: lavagens, widths: [22, 8, 14, 14, 14, 14] },
     { name: 'Lançamentos', rows: lanc, widths: [12, 8, 10, 32, 12, 14] },
+    { name: 'Resumo', rows: resumo, widths: [32, 22] },
   ])
   toast('Planilha Excel baixada')
 }
