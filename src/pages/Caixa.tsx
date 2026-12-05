@@ -23,6 +23,18 @@ const washStats = (r: CashRegister, washNames: string[]) => {
   const list = r.entries.filter((e) => e.type === 'in' && names.has(e.description))
   return { count: list.length, total: list.reduce((s, e) => s + e.amount, 0) }
 }
+/** quantidade e total por tipo de lavagem (entradas com o nome da lavagem) */
+const washCounts = (r: CashRegister) => {
+  const m = new Map<string, { count: number; total: number }>()
+  for (const e of r.entries) {
+    if (e.type !== 'in') continue
+    const g = m.get(e.description) ?? { count: 0, total: 0 }
+    g.count += 1
+    g.total += e.amount
+    m.set(e.description, g)
+  }
+  return m
+}
 const plural = (n: number) => `${n} lavagem${n === 1 ? '' : 'ns'}`
 
 const fmtDT = (iso?: string) => (iso ? `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toTimeString().slice(0, 5)}` : '')
@@ -93,7 +105,7 @@ const DEFAULT_LAVAGENS = [
 ]
 const useWashes = () => useDB((s) => s.settings.washPrices) ?? DEFAULT_LAVAGENS
 
-function WashGrid({ onPick }: { onPick: (name: string, price: number) => void }) {
+function WashGrid({ onPick, counts }: { onPick: (name: string, price: number) => void; counts?: Map<string, { count: number; total: number }> }) {
   const washes = useWashes()
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -101,8 +113,13 @@ function WashGrid({ onPick }: { onPick: (name: string, price: number) => void })
         <button
           key={l.name}
           onClick={() => onPick(l.name, l.price)}
-          className="flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
+          className="relative flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
         >
+          {(counts?.get(l.name)?.count ?? 0) > 0 && (
+            <span className="absolute -right-1.5 -top-1.5 grid min-w-[24px] place-items-center rounded-full bg-gold-400 px-1.5 text-[12px] font-bold leading-6 text-black shadow">
+              ×{counts?.get(l.name)?.count}
+            </span>
+          )}
           <Car size={26} className="shrink-0 text-fg" />
           <span className="min-w-0">
             <span className="block truncate text-[12.5px] font-medium">{l.name}</span>
@@ -197,7 +214,7 @@ export default function Caixa() {
             <span className="font-display text-lg font-bold tabular-nums text-gold-400">{money(washStats(target, washNamesMain).total)}</span>
           </div>
           <MethodChips value={method} onChange={setMethod} />
-          <WashGrid onPick={quickLaunch} />
+          <WashGrid onPick={quickLaunch} counts={washCounts(target)} />
         </div>
       ) : null}
       <div className="mb-4">
@@ -456,6 +473,22 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
           <Stat label={`Soma das lavagens (${plural(wash.count)})`} value={money(wash.total)} tone="green" />
         </div>
       </div>
+      {wash.count > 0 && (
+        <div className="mb-4 rounded-2xl border border-line bg-ink/40 p-3">
+          <p className="mb-1.5 text-[12.5px] font-medium text-muted">Lavagens por tipo</p>
+          {washes
+            .map((w) => ({ name: w.name, ...(washCounts(r).get(w.name) ?? { count: 0, total: 0 }) }))
+            .filter((x) => x.count > 0)
+            .map((x) => (
+              <div key={x.name} className="flex items-center justify-between py-1 text-sm">
+                <span>
+                  {x.name} <b className="text-gold-300">×{x.count}</b>
+                </span>
+                <span className="tabular-nums text-muted">{money(x.total)}</span>
+              </div>
+            ))}
+        </div>
+      )}
       <div className="mb-4 grid grid-cols-3 gap-2 text-center">
         {METHODS.map((m) => (
           <div key={m} className="rounded-xl border border-line bg-ink/40 px-2 py-2">
@@ -499,7 +532,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
             ]}
           />
           {type === 'in' && (
-            <WashGrid onPick={quick} />
+            <WashGrid onPick={quick} counts={washCounts(r)} />
           )}
           {type === 'in' && !manual ? (
             <button onClick={() => setManual(true)} className="w-full pt-1 text-center text-[13px] text-muted underline">
