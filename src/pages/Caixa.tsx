@@ -128,7 +128,7 @@ const DEFAULT_LAVAGENS = [
 ]
 const useWashes = () => useDB((s) => s.settings.washPrices) ?? DEFAULT_LAVAGENS
 
-function WashGrid({ onPick, counts }: { onPick: (name: string, price: number) => void; counts?: Map<string, { count: number; total: number }> }) {
+function WashGrid({ onPick }: { onPick: (name: string, price: number) => void }) {
   const washes = useWashes()
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -138,11 +138,6 @@ function WashGrid({ onPick, counts }: { onPick: (name: string, price: number) =>
           onClick={() => onPick(l.name, l.price)}
           className="relative flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
         >
-          {(counts?.get(l.name)?.count ?? 0) > 0 && (
-            <span className="absolute -right-1.5 -top-1.5 grid min-w-[24px] place-items-center rounded-full bg-gold-400 px-1.5 text-[12px] font-bold leading-6 text-black shadow">
-              ×{counts?.get(l.name)?.count}
-            </span>
-          )}
           <Car size={26} className="shrink-0 text-fg" />
           <span className="min-w-0">
             <span className="block truncate text-[12.5px] font-medium">{l.name}</span>
@@ -236,9 +231,9 @@ export default function Caixa() {
             <span className="text-[13px] text-gold-200">Lavagens lançadas: <b>{washStats(target, washNamesMain).count}</b></span>
             <span className="font-display text-lg font-bold tabular-nums text-gold-400">{money(washStats(target, washNamesMain).total)}</span>
           </div>
-          <WashBreakdown r={target} />
           <MethodChips value={method} onChange={setMethod} />
-          <WashGrid onPick={quickLaunch} counts={washCounts(target)} />
+          <WashGrid onPick={quickLaunch} />
+          <WashBreakdown r={target} />
         </div>
       ) : null}
       <div className="mb-4">
@@ -497,11 +492,6 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
           <Stat label={`Soma das lavagens (${plural(wash.count)})`} value={money(wash.total)} tone="green" />
         </div>
       </div>
-      {wash.count > 0 && (
-        <div className="mb-4">
-          <WashBreakdown r={r} title={closing ? 'Confira ao fechar — lavagens por tipo' : 'Lavagens por tipo'} />
-        </div>
-      )}
       <div className="mb-4 grid grid-cols-3 gap-2 text-center">
         {METHODS.map((m) => (
           <div key={m} className="rounded-xl border border-line bg-ink/40 px-2 py-2">
@@ -545,7 +535,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
             ]}
           />
           {type === 'in' && (
-            <WashGrid onPick={quick} counts={washCounts(r)} />
+            <WashGrid onPick={quick} />
           )}
           {type === 'in' && !manual ? (
             <button onClick={() => setManual(true)} className="w-full pt-1 text-center text-[13px] text-muted underline">
@@ -567,6 +557,11 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
         </div>
       )}
 
+      {wash.count > 0 && (
+        <div className="mb-4">
+          <WashBreakdown r={r} title={closing ? 'Confira ao fechar — lavagens por tipo' : 'Lavagens por tipo'} />
+        </div>
+      )}
       <p className="mb-2 text-[12.5px] font-medium text-muted">Lançamentos</p>
       {r.entries.length === 0 ? (
         <p className="py-4 text-center text-sm text-subtle">Nenhum lançamento ainda.</p>
