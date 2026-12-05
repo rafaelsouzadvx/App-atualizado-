@@ -35,6 +35,29 @@ const washCounts = (r: CashRegister) => {
   }
   return m
 }
+/** conferência: quantas lavagens de cada tipo foram lançadas neste caixa */
+function WashBreakdown({ r, title = 'Lavagens por tipo' }: { r: CashRegister; title?: string }) {
+  const washes = useWashes()
+  const counts = washCounts(r)
+  const rows = washes.map((w) => ({ name: w.name, ...(counts.get(w.name) ?? { count: 0, total: 0 }) })).filter((x) => x.count > 0)
+  if (!rows.length) return null
+  return (
+    <div className="rounded-2xl border border-line bg-ink/40 p-3">
+      <p className="mb-1.5 text-[12.5px] font-medium text-muted">{title}</p>
+      {rows.map((x) => (
+        <div key={x.name} className="flex items-center justify-between gap-3 py-1 text-sm">
+          <span className="min-w-0 truncate">
+            {x.name} <span className="text-muted">({money(x.total / x.count)})</span>
+          </span>
+          <span className="shrink-0 font-semibold tabular-nums">
+            <b className="text-gold-300">{plural(x.count)}</b> <span className="font-normal text-muted">· {money(x.total)}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const plural = (n: number) => `${n} lavagem${n === 1 ? '' : 'ns'}`
 
 const fmtDT = (iso?: string) => (iso ? `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toTimeString().slice(0, 5)}` : '')
@@ -213,6 +236,7 @@ export default function Caixa() {
             <span className="text-[13px] text-gold-200">Lavagens lançadas: <b>{washStats(target, washNamesMain).count}</b></span>
             <span className="font-display text-lg font-bold tabular-nums text-gold-400">{money(washStats(target, washNamesMain).total)}</span>
           </div>
+          <WashBreakdown r={target} />
           <MethodChips value={method} onChange={setMethod} />
           <WashGrid onPick={quickLaunch} counts={washCounts(target)} />
         </div>
@@ -474,19 +498,8 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
         </div>
       </div>
       {wash.count > 0 && (
-        <div className="mb-4 rounded-2xl border border-line bg-ink/40 p-3">
-          <p className="mb-1.5 text-[12.5px] font-medium text-muted">Lavagens por tipo</p>
-          {washes
-            .map((w) => ({ name: w.name, ...(washCounts(r).get(w.name) ?? { count: 0, total: 0 }) }))
-            .filter((x) => x.count > 0)
-            .map((x) => (
-              <div key={x.name} className="flex items-center justify-between py-1 text-sm">
-                <span>
-                  {x.name} <b className="text-gold-300">×{x.count}</b>
-                </span>
-                <span className="tabular-nums text-muted">{money(x.total)}</span>
-              </div>
-            ))}
+        <div className="mb-4">
+          <WashBreakdown r={r} title={closing ? 'Confira ao fechar — lavagens por tipo' : 'Lavagens por tipo'} />
         </div>
       )}
       <div className="mb-4 grid grid-cols-3 gap-2 text-center">
