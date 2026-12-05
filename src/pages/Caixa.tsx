@@ -23,6 +23,41 @@ const washStats = (r: CashRegister, washNames: string[]) => {
   const list = r.entries.filter((e) => e.type === 'in' && names.has(e.description))
   return { count: list.length, total: list.reduce((s, e) => s + e.amount, 0) }
 }
+/** quantidade e total por tipo de lavagem (entradas com o nome da lavagem) */
+const washCounts = (r: CashRegister) => {
+  const m = new Map<string, { count: number; total: number }>()
+  for (const e of r.entries) {
+    if (e.type !== 'in') continue
+    const g = m.get(e.description) ?? { count: 0, total: 0 }
+    g.count += 1
+    g.total += e.amount
+    m.set(e.description, g)
+  }
+  return m
+}
+/** conferência: quantas lavagens de cada tipo foram lançadas neste caixa */
+function WashBreakdown({ r, title = 'Lavagens por tipo' }: { r: CashRegister; title?: string }) {
+  const washes = useWashes()
+  const counts = washCounts(r)
+  const rows = washes.map((w) => ({ name: w.name, ...(counts.get(w.name) ?? { count: 0, total: 0 }) })).filter((x) => x.count > 0)
+  if (!rows.length) return null
+  return (
+    <div className="rounded-2xl border border-line bg-ink/40 p-3">
+      <p className="mb-1.5 text-[12.5px] font-medium text-muted">{title}</p>
+      {rows.map((x) => (
+        <div key={x.name} className="flex items-center justify-between gap-3 py-1 text-sm">
+          <span className="min-w-0 truncate">
+            {x.name} <span className="text-muted">({money(x.total / x.count)})</span>
+          </span>
+          <span className="shrink-0 font-semibold tabular-nums">
+            <b className="text-gold-300">{plural(x.count)}</b> <span className="font-normal text-muted">· {money(x.total)}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const plural = (n: number) => `${n} lavagem${n === 1 ? '' : 'ns'}`
 
 const fmtDT = (iso?: string) => (iso ? `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toTimeString().slice(0, 5)}` : '')
@@ -101,7 +136,7 @@ function WashGrid({ onPick }: { onPick: (name: string, price: number) => void })
         <button
           key={l.name}
           onClick={() => onPick(l.name, l.price)}
-          className="flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
+          className="relative flex items-center gap-2.5 rounded-xl border border-gold-500/60 bg-black/40 px-3 py-2.5 text-left transition active:scale-95 active:bg-gold-500/15"
         >
           <Car size={26} className="shrink-0 text-fg" />
           <span className="min-w-0">
@@ -198,6 +233,7 @@ export default function Caixa() {
           </div>
           <MethodChips value={method} onChange={setMethod} />
           <WashGrid onPick={quickLaunch} />
+          <WashBreakdown r={target} />
         </div>
       ) : null}
       <div className="mb-4">
@@ -521,6 +557,11 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
         </div>
       )}
 
+      {wash.count > 0 && (
+        <div className="mb-4">
+          <WashBreakdown r={r} title={closing ? 'Confira ao fechar — lavagens por tipo' : 'Lavagens por tipo'} />
+        </div>
+      )}
       <p className="mb-2 text-[12.5px] font-medium text-muted">Lançamentos</p>
       {r.entries.length === 0 ? (
         <p className="py-4 text-center text-sm text-subtle">Nenhum lançamento ainda.</p>
