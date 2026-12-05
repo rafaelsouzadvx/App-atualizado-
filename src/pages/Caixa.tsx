@@ -17,6 +17,14 @@ const signed = (e: CashEntry) => (e.type === 'in' ? e.amount : -e.amount)
 const cashExpected = (r: CashRegister) => r.entries.filter((e) => methodOf(e) === 'Dinheiro').reduce((s, e) => s + signed(e), r.openingBalance)
 const byMethod = (r: CashRegister, m: CashMethod) => r.entries.filter((e) => methodOf(e) === m).reduce((s, e) => s + signed(e), 0)
 
+/** lavagens lançadas: entradas cujo nome é de uma lavagem (tabela atual + padrão) */
+const washStats = (r: CashRegister, washNames: string[]) => {
+  const names = new Set([...washNames, ...DEFAULT_LAVAGENS.map((w) => w.name)])
+  const list = r.entries.filter((e) => e.type === 'in' && names.has(e.description))
+  return { count: list.length, total: list.reduce((s, e) => s + e.amount, 0) }
+}
+const plural = (n: number) => `${n} lavagem${n === 1 ? '' : 'ns'}`
+
 const fmtDT = (iso?: string) => (iso ? `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toTimeString().slice(0, 5)}` : '')
 
 /** Planilha Excel (.xlsx) com duas abas: Resumo e Lançamentos */
@@ -118,6 +126,7 @@ export default function Caixa() {
   const [targetId, setTargetId] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [method, setMethod] = useState<CashMethod>('Dinheiro')
+  const washNamesMain = useWashes().map((w) => w.name)
   const current = registers.find((r) => r.id === openId)
 
   const list = registers
@@ -183,6 +192,10 @@ export default function Caixa() {
             <Chips value={target.id} onChange={setTargetId} options={openRegs.map((r) => ({ value: r.id, label: r.name }))} />
           )}
           {openRegs.length === 1 && <p className="-mt-2 text-xs text-muted">No caixa: {target.name}</p>}
+          <div className="flex items-center justify-between rounded-xl border border-gold-500/40 bg-gold-500/10 px-3 py-2.5">
+            <span className="text-[13px] text-gold-200">Lavagens lançadas: <b>{washStats(target, washNamesMain).count}</b></span>
+            <span className="font-display text-lg font-bold tabular-nums text-gold-400">{money(washStats(target, washNamesMain).total)}</span>
+          </div>
           <MethodChips value={method} onChange={setMethod} />
           <WashGrid onPick={quickLaunch} />
         </div>
@@ -223,7 +236,7 @@ export default function Caixa() {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{r.name}</p>
                 <p className="text-xs text-muted">
-                  Aberto em {fmtDate(r.openedAt.slice(0, 10))} · {r.entries.length} lançamento(s)
+                  Aberto em {fmtDate(r.openedAt.slice(0, 10))} · {plural(washStats(r, washNamesMain).count)} · {money(washStats(r, washNamesMain).total)}
                 </p>
               </div>
               <div className="text-right">
@@ -369,6 +382,7 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
   const isOpen = r.status === 'aberto'
   const total = balance(r)
   const expected = cashExpected(r)
+  const wash = washStats(r, washes.map((w) => w.name))
 
   const add = () => {
     const v = num(amount)
@@ -438,6 +452,9 @@ function RegisterSheet({ r, onClose, onSave, onDelete }: { r: CashRegister; onCl
       <div className="mb-4 grid grid-cols-2 gap-3">
         <Stat label="Valor inicial" value={money(r.openingBalance)} />
         <Stat label="Saldo atual" value={money(total)} tone="gold" />
+        <div className="col-span-2">
+          <Stat label={`Soma das lavagens (${plural(wash.count)})`} value={money(wash.total)} tone="green" />
+        </div>
       </div>
       <div className="mb-4 grid grid-cols-3 gap-2 text-center">
         {METHODS.map((m) => (
