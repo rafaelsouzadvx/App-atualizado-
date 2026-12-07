@@ -58,7 +58,7 @@ function WashBreakdown({ r, title = 'Lavagens por tipo' }: { r: CashRegister; ti
   )
 }
 
-const plural = (n: number) => `${n} lavagem${n === 1 ? '' : 'ns'}`
+const plural = (n: number) => (n === 1 ? '1 lavagem' : `${n} lavagens`)
 
 const fmtDT = (iso?: string) => (iso ? `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toTimeString().slice(0, 5)}` : '')
 
