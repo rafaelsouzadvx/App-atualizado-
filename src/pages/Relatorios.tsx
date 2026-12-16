@@ -3,6 +3,7 @@ import { Download, FileText, Printer } from 'lucide-react'
 import { BarChart, Donut, HBars } from '../components/charts'
 import { Badge, Button, Card, Chips, Empty, PageHeader, Stat } from '../components/ui'
 import { addDays, downloadFile, fmtDate, fmtDayMonth, money, orderTitle, orderTotal, parseISO, STATUS, toCSV, todayISO, type Tone } from '../lib/utils'
+import { mergeLedger } from '../lib/ledger'
 import { useClientMap, useDB, useVehicleMap } from '../store/data'
 import { toast } from '../store/ui'
 
@@ -19,7 +20,9 @@ interface Alert {
 
 export default function Relatorios() {
   const orders = useDB((s) => s.orders)
-  const transactions = useDB((s) => s.transactions)
+  const rawTransactions = useDB((s) => s.transactions)
+  const cashRegisters = useDB((s) => s.cashRegisters)
+  const transactions = useMemo(() => mergeLedger(rawTransactions, cashRegisters ?? []), [rawTransactions, cashRegisters])
   const services = useDB((s) => s.services)
   const inspections = useDB((s) => s.inspections)
   const settings = useDB((s) => s.settings)
@@ -71,6 +74,15 @@ export default function Relatorios() {
         byCat.set(cat, (byCat.get(cat) ?? 0) + i.price * i.qty)
       }),
     )
+    // vendas lançadas direto no Caixa (não têm OS): entram no ranking e na categoria "Caixa"
+    paidIn
+      .filter((t) => t.source === 'caixa')
+      .forEach((t) => {
+        const name = t.description.trim() || 'Caixa'
+        const cur = bySvc.get(name) ?? { value: 0, n: 0 }
+        bySvc.set(name, { value: cur.value + t.amount, n: cur.n + 1 })
+        byCat.set('Caixa', (byCat.get('Caixa') ?? 0) + t.amount)
+      })
     const byClient = new Map<string, number>()
     done.forEach((o) => byClient.set(o.clientId, (byClient.get(o.clientId) ?? 0) + orderTotal(o)))
     const byWd = Array.from({ length: 7 }, () => 0)
@@ -299,8 +311,8 @@ export default function Relatorios() {
                     </p>
                   </div>
                   {t.status === 'pendente' && <Badge tone="gold">Pendente</Badge>}
-                  <span className={t.type === 'in' ? 'shrink-0 font-semibold tabular-nums text-green-400' : 'shrink-0 font-semibold tabular-nums text-red-400'}>
-                    {t.type === 'in' ? '+' : '−'} {money(t.amount)}
+                  <span className={(t.type === 'in' ? 1 : -1) * t.amount >= 0 ? 'shrink-0 font-semibold tabular-nums text-green-400' : 'shrink-0 font-semibold tabular-nums text-red-400'}>
+                    {(t.type === 'in' ? 1 : -1) * t.amount >= 0 ? '+' : '−'} {money(Math.abs(t.amount))}
                   </span>
                 </li>
               ))}

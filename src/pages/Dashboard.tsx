@@ -7,6 +7,7 @@ import { PaySheet } from '../components/Details'
 import { navigate } from '../lib/router'
 import type { Order, OrderStatus, Transaction } from '../lib/types'
 import { STATUS, addDays, cn, fmtDayMonth, money, orderTitle, orderTotal, todayISO, type Tone } from '../lib/utils'
+import { mergeLedger } from '../lib/ledger'
 import { useClientMap, useDB, useVehicleMap } from '../store/data'
 import { toast, useUI } from '../store/ui'
 
@@ -14,7 +15,9 @@ const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : a ?
 
 export default function Dashboard() {
   const orders = useDB((s) => s.orders)
-  const transactions = useDB((s) => s.transactions)
+  const rawTransactions = useDB((s) => s.transactions)
+  const cashRegisters = useDB((s) => s.cashRegisters)
+  const transactions = useMemo(() => mergeLedger(rawTransactions, cashRegisters ?? []), [rawTransactions, cashRegisters])
   const settings = useDB((s) => s.settings)
   const setSaleOpen = useUI((s) => s.setSaleOpen)
   const cm = useClientMap()
@@ -54,11 +57,11 @@ export default function Dashboard() {
         .filter((o) => o.status === 'entregue')
         .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
         .slice(0, 5),
-      receivables: transactions
+      receivables: rawTransactions
         .filter((t) => t.type === 'in' && t.status === 'pendente')
         .sort((a, b) => (a.dueDate ?? a.date).localeCompare(b.dueDate ?? b.date)),
     }
-  }, [orders, transactions, today, yesterday])
+  }, [orders, transactions, rawTransactions, today, yesterday])
 
   const hour = now.getHours()
   const greet = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'
