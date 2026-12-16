@@ -53,6 +53,15 @@ export default function Relatorios() {
       const d = addDays(from, i)
       return { label: fmtDayMonth(d), value: sum(paidIn.filter((t) => t.date === d).map((t) => t.amount)) }
     })
+    // receita de cada dia separando o que veio do Caixa (mais recentes primeiro)
+    const dailyRows = Array.from({ length: days }, (_, i) => {
+      const d = addDays(from, i)
+      const list = paidIn.filter((t) => t.date === d)
+      const caixa = sum(list.filter((t) => t.source === 'caixa').map((t) => t.amount))
+      return { date: d, total: sum(list.map((t) => t.amount)), caixa }
+    })
+      .filter((x) => x.total !== 0)
+      .reverse()
 
     const group = (list: { key: string; value: number }[]) => {
       const m = new Map<string, number>()
@@ -140,6 +149,7 @@ export default function Relatorios() {
       done,
       ticket: sales.length ? sum(sales.map((t) => t.amount)) / sales.length : 0,
       daily,
+      dailyRows,
       methods,
       outCats,
       services: [...bySvc].map(([label, v]) => ({ label, value: v.value, sub: `${v.n}x` })).sort((a, b) => b.value - a.value).slice(0, 6),
@@ -270,6 +280,19 @@ export default function Relatorios() {
 
         <Card title="Receita por dia" className="lg:col-span-2">
           <BarChart data={r.daily} height={230} highlightLast={false} />
+          {r.dailyRows.length > 0 && (
+            <ul className="mt-4 max-h-64 divide-y divide-line overflow-y-auto text-sm">
+              {r.dailyRows.map((d) => (
+                <li key={d.date} className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-subtle tabular-nums">{fmtDate(d.date)}</span>
+                  <span className="flex items-center gap-3 tabular-nums">
+                    {d.caixa > 0 && <span className="text-xs text-gold-400">Caixa {money(d.caixa)}</span>}
+                    <span className="w-24 text-right font-semibold">{money(d.total)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <Card title="Entradas por forma de pagamento">{r.methods.length ? <MethodList data={r.methods} /> : <NoData />}</Card>
